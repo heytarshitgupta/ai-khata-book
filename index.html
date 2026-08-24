@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Khata: Pro Edition</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; text-align: center; padding: 0; background: #f4f4f9; margin: 0; }
+        .view { display: none; width: 100%; min-height: 100vh; padding: 20px; box-sizing: border-box;padding-top: 20px; padding-bottom: 160px; }
+        #persistentHeader { padding: 20px; background: white; position: sticky; top: 0; z-index: 1000; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
+        #recordBtn { width: 140px; height: 140px; border-radius: 50%; border: none; background: #e74c3c; color: white; font-size: 16px; cursor: pointer; box-shadow: 0 4px 15px rgba(0,0,0,0.2); transition: 0.3s; margin: 10px; }
+        #recordBtn.recording { background: #c0392b; transform: scale(0.95); box-shadow: 0 0 25px red; }
+        .stats-card { background: #fff5f5; padding: 12px 25px; border-radius: 30px; border: 2px solid #feb2b2; display: inline-block; margin-bottom: 10px; }
+        table { margin: 15px auto; width: 98%; border-collapse: collapse; background: white; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        th, td { padding: 14px; border-bottom: 1px solid #f0f0f0; text-align: left; }
+        th { background: #f8f9fa; color: #4a5568; font-weight: 700; text-transform: uppercase; font-size: 11px; }
+        .nav-btn { padding: 8px 16px; border-radius: 20px; border: 1px solid #e2e8f0; background: white; cursor: pointer; font-weight: 600; font-size: 12px; }
+        .success-btn { background: #38a169 !important; color: white !important; border: none !important; }
+        #manualEntry { display:none; align-items: center; justify-content: center; gap: 10px; margin: 15px auto; padding: 20px; border-radius: 50px; background: white; width: fit-content; box-shadow: 0 10px 15px rgba(0,0,0,0.1); }
+        input, select { padding: 10px; border-radius: 20px; border: 1px solid #cbd5e0; outline: none; }
+        .modal { display: none; position: fixed; z-index: 2000; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); }
+        .modal-content { background: white; margin: 5% auto; padding: 25px; border-radius: 15px; width: 85%; max-height: 80vh; overflow-y: auto; text-align: left; }
+        .invalid-row {text-decoration: line-through !important;color: #a0aec0 !important; /* Grey color for rejected entries */background-color: #fff5f5 !important; /* Very light red tint */}
+        /* Mic Pulsing Animation */
+        @keyframes pulse-red {
+            0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(229, 62, 62, 0.7); }
+            70% { transform: scale(1.1); box-shadow: 0 0 0 15px rgba(229, 62, 62, 0); }
+            100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(229, 62, 62, 0); }
+        }
+        .recording {animation: pulse-red 1.5s infinite !important;background-color: #e53e3e !important; /* Button red ho jayega */color: white !important;}
+    </style>
+</head>
+<body>
+
+    <div id="persistentHeader" style="position: relative;">
+    <button onclick="triggerHelp()" style="position: absolute; top: 15px; right: 15px; display: flex; align-items: center; gap: 5px; background: white; border: 1px solid #e2e8f0; padding: 6px 12px; border-radius: 10px; cursor: pointer; color: #4a5568; font-weight: 600; font-size: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
+        🎧 Help
+    </button>
+
+    <h1 style="margin-top: 10px;">AI Khata Assistant</h1>
+    
+    <div class="stats-card">
+        <h2 style="margin: 0; color: #c53030; font-size: 20px;">Shop Balance: <span id="totalUdhaar">₹0</span></h2>
+    </div>
+
+    <div style="display: flex; flex-direction: column; align-items: center;">
+        <button id="recordBtn" onclick="toggleMic()" class="mic-btn">🎙 Tap to Speak</button>
+        <div id="status" style="font-weight: 600; color: #4a5568; margin-top: 5px; display: flex; align-items: center; justify-content: center; gap: 8px;">
+            <span id="onlineDot" style="height: 10px; width: 10px; background-color: #48bb78; border-radius: 50%; display: inline-block; box-shadow: 0 0 8px #48bb78;"></span>
+            <span id="statusText">Ready...</span>
+        </div>
+    </div>
+</div>
+
+    <div id="homeView" class="view">
+        <div class="btn-group">
+            <button class="nav-btn" onclick="toggleManualEntry()">⌨️ Add Manually</button>
+            <button class="nav-btn" style="background:#3182ce; color:white;" onclick="showView('customerListView')">👥 Directory</button>
+        </div>
+        <div id="manualEntry">
+            <input type="text" id="manualName" placeholder="Name">
+            <input type="number" id="manualAmount" placeholder="Amount">
+            <select id="manualType"><option value="Udhaar">Udhaar</option><option value="Paid">Paid</option></select>
+            <button class="success-btn nav-btn" onclick="saveManual()">Save</button>
+            <button onclick="toggleManualEntry()" style="border:none; background:none; color:#a0aec0; cursor:pointer;">Cancel</button>
+        </div>
+        <table>
+            <thead><tr><th>Customer</th><th>Amount</th><th>Type</th><th>Note</th><th>Date</th><th>Action</th></tr></thead>
+            <tbody id="historyBody"></tbody>
+        </table>
+    </div>
+
+    <div id="customerListView" class="view">
+        <div class="btn-group"><button class="nav-btn" onclick="showView('homeView')">🏠 Back to Dashboard</button></div>
+        <div style="background: white; padding: 20px; border-radius: 15px; margin: 15px auto; width: 95%;">
+            <input type="text" id="customerSearch" oninput="filterCustomers()" placeholder="🔍 Search Name..." style="width: 95%; padding: 12px; border-radius: 10px; margin-bottom: 15px;">
+            <div style="display: flex; gap: 10px; justify-content: center;">
+                <input type="text" id="newCustName" placeholder="Name">
+                <input type="text" id="newCustPhone" placeholder="Phone" maxlength="10">
+                <button class="nav-btn success-btn" onclick="saveNewCustomer()">Register</button>
+            </div>
+        </div>
+        <table>
+            <thead><tr><th>#</th><th>Name</th><th>Phone</th><th>Balance</th><th>Actions</th></tr></thead>
+            <tbody id="customerTableBody"></tbody>
+        </table>
+    </div>
+
+    <div id="historyModal" class="modal">
+        <div class="modal-content">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <h2 id="modalTitle">History</h2>
+                <button onclick="closeModal()" style="font-size:24px; border:none; background:none; cursor:pointer;">&times;</button>
+            </div>
+            <div id="modalData"></div>
+        </div>
+    </div>
+
+   <script>
+    const SB_URL = "https://iarppdvqdktjsnfireyc.supabase.co"; 
+    const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlhcnBwZHZxZGt0anNuZmlyZXljIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzA2NDgxOTUsImV4cCI6MjA4NjIyNDE5NX0.Yhm2JWf5rP94rgSHjTuy8Nj0FuJdGBF1g_5KXgeDsvY";
+    const supabaseClient = supabase.createClient(SB_URL, SB_KEY);
+    
+    let allCustomers = [], isProcessing = false;
+
+    const recognition = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
+    recognition.lang = 'hi-IN';
+
+    window.onload = async () => {
+    // 1. Correct ID: homeView
+    showView('homeView'); 
+    
+    // 2. Initial status set
+    updateOnlineStatus();
+
+    try {
+        // Ek saath saara data fetch karo (Parallel loading)
+        await Promise.all([
+            loadCustomers(),
+            calculateTotal(),
+            loadHistory()
+        ]);
+        console.log("🚀 AI Khata Ready: System Synced.");
+    } catch (err) {
+        console.error("Initialization Sync Failed:", err);
+    }
+};
+
+    async function standardizeName(name) {
+    if (!name) return "";
+    let cleanName = name.trim().toLowerCase();
+
+    try {
+        // Google Translate API: sl=auto (any language) -> tl=en (English)
+        // Ye "ਰਮੇਸ਼" (PJ) ya "रमेश" (HI) dono ko "Ramesh" bana dega
+        const res = await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=t&q=${encodeURI(cleanName)}`);
+        const data = await res.json();
+        
+        if (data && data[0] && data[0][0]) {
+            cleanName = data[0][0][0].toLowerCase();
+        }
+    } catch (e) {
+        console.warn("Translation failed, saving raw.");
+    }
+
+    // "ramesh kumar" -> "Ramesh Kumar"
+    return cleanName.split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+}
+
+    function showView(viewId) {
+        document.querySelectorAll('.view').forEach(v => v.style.display = 'none');
+        document.getElementById(viewId).style.display = 'block';
+        if (viewId === 'customerListView') loadCustomers();
+        if (viewId === 'homeView') { calculateTotal(); loadHistory(); }
+    }
+
+    // --- Voice Processing Logic ---
+    const btn = document.getElementById('recordBtn');
+    const statusDisp = document.getElementById('status');
+
+    // btn.onmousedown = () => { window.speechSynthesis.cancel(); recognition.start(); btn.classList.add('recording'); statusDisp.innerText = "🎙 Listening..."; };
+    // btn.onmouseup = () => { recognition.stop(); btn.classList.remove('recording'); statusDisp.innerText = "⌛ Processing..."; };
+
+
+    // --- In dono (onmousedown/up) ko hta kar ye daalein ---
+    let isMicOn = false;
+    let micTimeout;
+
+    function toggleMic() {
+        if (!isMicOn) {
+            startListening();
+        } else {
+            stopListening();
+        }
+    }
+
+    function startListening() {
+    window.speechSynthesis.cancel(); 
+    try {
+        recognition.start();
+        isMicOn = true;
+        
+        // Live Animation ON
+        const btn = document.getElementById('recordBtn');
+        btn.classList.add('recording'); 
+        btn.innerText = "🛑 Tap to Stop";
+        statusDisp.innerHTML = `🎙 <span style="color:#e53e3e; font-weight:bold;">LISTENING...</span>`;
+        playBeep(440);
+
+        clearTimeout(micTimeout);
+        micTimeout = setTimeout(() => { if (isMicOn) stopListening(); }, 10000);
+    } catch (e) { console.error("Mic already active"); }
+}
+
+function stopListening() {
+    recognition.stop();
+    isMicOn = false;
+    
+    // Animation OFF
+    const btn = document.getElementById('recordBtn');
+    btn.classList.remove('recording'); 
+    
+    statusDisp.innerText = "⌛ Processing...";
+    clearTimeout(micTimeout);
+}
+
+    // recognition.onresult ke andar sabse last line (finally block ke baad) ye add karein
+   recognition.onend = () => {
+    isMicOn = false;
+    const recordBtn = document.getElementById('recordBtn'); // Ye line add kari
+    if (recordBtn) recordBtn.classList.remove('recording');
+    clearTimeout(micTimeout);
+};
+
+
+
+    function triggerHelp() {
+        speak("Entry karne ke liye boliye: Naam, rupaye aur udhaar ya paid. Naya banda jodne ke liye boliye: Add customer.");
+        statusDisp.innerHTML = `🎧 <span style="color:#2b6cb0;">HELP: Try "Ram 500 Udhaar"</span>`;
+        
+        // Pulse the help button momentarily to show it's active
+        isProcessing = false;
+        resetStatus();
+    }
+
+    // --- CORE FUNCTIONS ---
+
+    async function loadCustomers(filterList = null) {
+        try {
+            const { data: custs } = await supabaseClient.from('customers').select('*').order('id');
+            const { data: trans } = await supabaseClient.from('transactions').select('customer_id, amount, type');
+            
+            allCustomers = (custs || []).map(c => {
+                const bal = (trans || []).filter(t => t.customer_id === c.id) 
+                    .reduce((sum, t) => {
+                        const amt = Number(t.amount) || 0;
+                        return t.type === 'Paid' ? sum - amt : sum + amt;
+                    }, 0);
+                return { ...c, balance: bal }; 
+            });
+
+            const listToRender = filterList || allCustomers;
+            document.getElementById('customerTableBody').innerHTML = listToRender.map(c => {
+                const isInactive = c.status === 'Inactive';
+                return `<tr style="${isInactive ? 'color:#9ca3af; font-style:italic;' : ''}">
+                    <td>#${c.id}</td>
+                    <td style="font-weight:600;">${c.name}</td>
+                    <td>${c.phone || '---'}</td>
+                    <td style="font-weight:bold; color:${c.balance > 0 ? 'red' : 'green'};">₹${c.balance}</td>
+                    <td>
+                        <button onclick="toggleCustomerStatus(${c.id}, '${c.name}', '${c.status || 'Active'}')" class="nav-btn">${c.status || 'Active'}</button>
+                        <button onclick="viewCustomerHistory(${c.id}, '${c.name}')" class="nav-btn">👁️</button>
+                        <button onclick="editCustomer(${c.id}, '${c.name}')" class="nav-btn">✏️</button>
+                        <button onclick="clearCustomerDues(${c.id}, '${c.name}', ${c.balance})" style="background:#fee2e2; color:#991b1b; border:none; padding:4px 8px; border-radius:8px; cursor:pointer;">Clear Dues</button>
+                    </td></tr>`;
+            }).join('');
+        } catch (e) { console.error(e); }
+    }
+
+    async function saveNewCustomer() { 
+        const nInput = document.getElementById('newCustName');
+        const pInput = document.getElementById('newCustPhone');
+        const n = await standardizeName(nInput.value); 
+        const p = pInput.value.trim(); 
+
+        if (!n || !p) { speak("Naam aur number dono zaroori hain."); return; }
+
+        // Rule: Phone number must be unique across all customers
+        const { data: existingPhone } = await supabaseClient.from('customers').select('name').eq('phone', p);
+        if (existingPhone?.length > 0) {
+            speak(`Ye number pehle se ${existingPhone[0].name} ke naam par hai.`);
+            return;
+        }
+
+        const { error } = await supabaseClient.from('customers').insert([{ name: n, phone: p, status: 'Active' }]); 
+        if(!error) {
+            speak(`${n} register ho gaya.`); 
+            nInput.value = ''; pInput.value = ''; 
+            await loadCustomers(); 
+        }
+    }
+
+    async function registerCustomerByVoice(transcript) {
+    // 1. Numbers ko convert karo (Hindi/Punjabi -> Digits)
+    const rawText = cleanHindiNumbers(transcript.toLowerCase());
+    
+    // 2. Phone Number Extract (Spaces hatakar 10 digit dhoondo)
+    const cleanNoSpaces = rawText.replace(/\s+/g, ''); 
+    const phoneMatch = cleanNoSpaces.match(/\d{10}/);
+    const phone = phoneMatch ? phoneMatch[0] : null;
+
+    // 3. Name Extract (Command words aur digits hatao)
+    // Maine yahan Punjabi aur Hindi ke command words (ਨਵਾਂ, ਜੋੜੋ, नया) add kar diye hain
+    let namePart = transcript.toLowerCase()
+        .replace(/\d+/g, '') 
+        .replace(/mobile|number|phone|ਨੰਬਰ|मोबाइल|add|customer|grahak|naya|new|nava|jodo|ਜੋੜੋ|ਨਵਾਂ|ਗਾਹਕ/gi, '')
+        .trim();
+        
+    // 4. Transform to English (Sabse important step)
+    const stdName = await standardizeName(namePart);
+
+    // --- Validations ---
+    if (!phone) { 
+        speak("Kripya das anko ka mobile number sahi se boliye."); 
+        statusDisp.innerHTML = `⚠️ <span style="color:#e53e3e;">Phone Missing: "${transcript}"</span>`;
+        return; 
+    }
+    
+    if (!stdName || stdName === "Unknown" || stdName.length < 2) { 
+        speak("Grahak ka naam samajh nahi aaya."); 
+        return; 
+    }
+
+    // 5. Duplicate Check: Phone Number (Airtight logic)
+    const { data: phoneInUse } = await supabaseClient.from('customers').select('name').eq('phone', phone);
+    if (phoneInUse?.length > 0) {
+        speak(`Ye number pehle se ${phoneInUse[0].name} ke naam par chal raha hai.`);
+        return;
+    }
+
+    // 6. Name Similarity Check (Avoid Duplicate English names)
+    const { data: allCusts } = await supabaseClient.from('customers').select('name').eq('status', 'Active');
+    let duplicateFound = false;
+    if (allCusts) {
+        allCusts.forEach(c => {
+            // Agar 85% se zyada similarity hai toh duplicate maano
+            if (calculateSimilarity(c.name, stdName) > 0.85) duplicateFound = true;
+        });
+    }
+
+    if (duplicateFound) {
+        speak(`${stdName} naam ka grahak pehle se hi directory mein hai.`);
+        return;
+    }
+
+    // 7. Final Save (Data will be in English)
+    const { error } = await supabaseClient.from('customers').insert([{ 
+        name: stdName, 
+        phone: phone, 
+        status: 'Active' 
+    }]);
+
+    if (!error) {
+        speak(`${stdName} registered successfully in English.`); 
+        statusDisp.innerHTML = `👤 <span style="color:#2f855a;">SUCCESS: ${stdName} Added.</span>`;
+        
+        // UI Refresh
+        await Promise.all([loadCustomers(), calculateTotal()]);
+        resetStatus();
+    } else {
+        console.error("Supabase Insert Error:", error);
+        speak("Maafi chahta hoon, entry save nahi ho paayi.");
+    }
+}
+    async function validateAndSave(name, amt, type, raw) {
+    const stdName = await standardizeName(name); 
+    
+    // 1. Fetch ALL active customers
+    const { data: allCusts, error } = await supabaseClient
+        .from('customers')
+        .select('id, name, phone')
+        .eq('status', 'Active');
+
+    if (error || !allCusts) {
+        console.error("Error fetching customers", error);
+        return;
+    }
+
+    let matches = [];
+    allCusts.forEach(c => {
+        let score = calculateSimilarity(c.name, stdName);
+        // 70% matching threshold
+        if (score > 0.70) {
+            matches.push({ ...c, score: score });
+        }
+    });
+
+    // Score ke hisaab se sort (Best match first)
+    matches.sort((a, b) => b.score - a.score);
+
+    // --- REVISED LOGIC FOR POPUP ---
+    
+    if (matches.length > 0) {
+        // Check: Kya top match 92% se upar hai?
+        const isStrongMatch = matches[0].score >= 0.92;
+        
+        // Check: Kya koi aur account bhi same ya milti-julti score rakhta hai? (Singh Saini Case)
+        // Agar dusre match ka score bhi top match ke barabar ya uske bahut kareeb (within 2%) hai, toh popup dikhao.
+        const isAmbiguous = matches.length > 1 && (matches[0].score - matches[1].score < 0.05);
+
+        // CASE A: Direct Save tabhi hoga jab ek strong match ho aur koi confusion na ho
+        if (isStrongMatch && !isAmbiguous) {
+            await executeSave(matches[0].id, matches[0].name, amt, type, raw);
+            return;
+        }
+
+        // CASE B: Agar naam same hain ya multiple matches hain, toh POPUP dikhao
+        showSelectionModal(matches, amt, type, raw, stdName); 
+        return;
+    }
+
+    // CASE C: No Match Found (Naya Unknown entry)
+    statusDisp.innerHTML = `⚠️ <span style="color:#e53e3e;">NOT FOUND: ${stdName}</span>`;
+    speak(`${stdName} nahi mila.`);
+    
+    await supabaseClient.from('transactions').insert([{ 
+        customer_name: stdName + " (Unknown)", 
+        amount: Number(amt), 
+        type: type, 
+        raw_text: "❌ REJECTED: " + raw,
+        customer_id: null 
+    }]);
+    
+    await loadHistory();
+    resetStatus();
+}
+
+async function executeSave(customerId, officialName, amt, type, raw) {
+    const { error } = await supabaseClient.from('transactions').insert([{ 
+        customer_id: customerId, 
+        customer_name: officialName, 
+        amount: Number(amt), 
+        type: type, 
+        raw_text: raw 
+    }]);
+
+    if (!error) {
+        speak(`${officialName} ke ${amt} rupaye note kar liye.`);
+        statusDisp.innerHTML = `✅ <span style="color:#2f855a;">Saved: ₹${amt} for ${officialName}</span>`;
+        
+        // UI Sync
+        await Promise.all([loadCustomers(), calculateTotal(), loadHistory()]);
+        
+        closeModal();
+        isProcessing = false;
+        resetStatus();
+    } else {
+        console.error("Save Error:", error);
+        statusDisp.innerHTML = `❌ <span style="color:red;">Save Failed</span>`;
+        resetStatus();
+    }
+}
+
+function showSelectionModal(matches, amt, type, raw, voiceName) {
+    document.getElementById('modalTitle').innerText = "Confirm Customer Account";
+    
+    // Design logic: Har row mein match percentage dikhayenge
+    let html = `
+        <div style="background: white; padding: 15px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
+            <p style="margin-bottom:15px; color:#4a5568; font-size:14px;">
+                I heard "<b>${voiceName}</b>". Please select the correct account or <b>say the ID number</b>.
+            </p>
+            <table style="width:100%; border-collapse: collapse;">
+                <thead style="background:#f8fafc;">
+                    <tr>
+                        <th style="padding:10px; border-bottom:1px solid #e2e8f0; text-align:center;">ID</th>
+                        <th style="padding:10px; border-bottom:1px solid #e2e8f0;">Customer Details</th>
+                        <th style="padding:10px; border-bottom:1px solid #e2e8f0; text-align:center;">Match</th>
+                        <th style="padding:10px; border-bottom:1px solid #e2e8f0; text-align:center;">Action</th>
+                    </tr>
+                </thead>
+                <tbody>`;
+    
+    matches.forEach(m => {
+        // Similarity score ko percentage mein badlo
+        const matchPercent = Math.round(m.score * 100);
+        const badgeColor = matchPercent > 85 ? "#48bb78" : "#ecc94b"; // Green for high, Yellow for medium
+
+        html += `
+            <tr style="border-bottom: 1px solid #f1f5f9;">
+                <td style="padding:12px; text-align:center; font-weight:bold; color:#2b6cb0;">#${m.id}</td>
+                <td style="padding:12px;">
+                    <div style="font-weight:600; color:#2d3748;">${m.name}</div>
+                    <div style="font-size:11px; color:#718096;">📞 ${m.phone || 'No Phone'}</div>
+                </td>
+                <td style="padding:12px; text-align:center;">
+                    <span style="background:${badgeColor}20; color:${badgeColor}; padding:2px 6px; border-radius:4px; font-size:10px; font-weight:bold;">
+                        ${matchPercent}%
+                    </span>
+                </td>
+                <td style="padding:12px; text-align:center;">
+                    <button onclick="executeSave(${m.id}, '${m.name}', ${amt}, '${type}', '${raw}')" 
+                            style="background:#48bb78; color:white; border:none; padding:8px 12px; border-radius:6px; cursor:pointer; font-weight:600; font-size:12px;">
+                        Select
+                    </button>
+                </td>
+            </tr>`;
+    });
+    
+    document.getElementById('modalData').innerHTML = html + `</tbody></table></div>`;
+    document.getElementById('historyModal').style.display = "block";
+
+    // Trigger voice recognition for ID selection
+    handleModalVoice(); 
+}
+
+    async function calculateTotal() {
+        try {
+            const { data: trans } = await supabaseClient.from('transactions').select('amount, type, customer_id');
+            const { data: activeCusts } = await supabaseClient.from('customers').select('id').eq('status', 'Active');
+            const activeIds = (activeCusts || []).map(c => c.id);
+            const net = (trans || []).filter(t => activeIds.includes(t.customer_id)).reduce((sum, i) => {
+                const amt = Number(i.amount) || 0;
+                return i.type === 'Paid' ? sum - amt : sum + amt;
+            }, 0);
+            document.getElementById('totalUdhaar').innerText = "₹" + net.toLocaleString('en-IN');
+        } catch (err) { console.error(err); }
+    }
+
+    async function clearCustomerDues(id, name, bal) {
+    if (bal <= 0) {
+        statusDisp.innerHTML = `⚠️ <span style="color:#c05621;">NOTICE: Account for ${name} already settled.</span>`;
+        resetStatus();
+        return;
+    }
+    
+    if (confirm(`SETTLEMENT CONFIRMATION:\n\nPermanently clear dues of ₹${bal} for ${name}?`)) {
+        await supabaseClient.from('transactions').insert([{ 
+            customer_id: id, customer_name: name, amount: bal, type: 'Paid', raw_text: "System Settlement" 
+        }]);
+        statusDisp.innerHTML = `💸 <span style="color:#2f855a;">SETTLED: ₹${bal} cleared for ${name}.</span>`;
+        speak(`Balance cleared for ${name}.`); 
+        await loadCustomers(); await calculateTotal(); await loadHistory();
+        resetStatus();
+    }
+}
+
+// --- 1. Sabse pehle cleanHindiNumbers ko thoda aur majboot kiya ---
+function cleanHindiNumbers(text) {
+    const numberMap = {
+        'shunya': '0', 'zero': '0', 'ek': '1', 'do': '2', 'teen': '3', 
+        'char': '4', 'paanch': '5', 'chhay': '6', 'saat': '7', 
+        'aath': '8', 'nau': '9', 'no': '9', 'pach': '5',
+        'sau': '00', 'hazaar': '000', 'hazar': '000',
+        'ਇੱਕ': '1', 'ਦੋ': '2', 'ਤਿੰਨ': '3', 'ਚਾਰ': '4', 'ਪੰਜ': '5', 
+        'ਛੇ': '6', 'ਸੱਤ': '7', 'ਅੱਠ': '8', 'ਨੌ': '9', 'ਸਿਫ਼ਰ': '0',
+        'ਸੌ': '00', 'ਹਜ਼ਾਰ': '000'
+    };
+    let processed = text.toLowerCase();
+    // Longer words first taaki 'hazaar' pehle replace ho 'hazar' se
+    Object.keys(numberMap).sort((a,b) => b.length - a.length).forEach(key => {
+        const reg = new RegExp(`${key}`, 'g');
+        processed = processed.replace(reg, numberMap[key]);
+    });
+    return processed;
+}
+
+// --- 2. recognition.onresult ko update kiya taaki Udhaar mein bhi Numbers chalein ---
+recognition.onresult = async (event) => {
+    if (isProcessing) return; 
+    
+    const transcript = event.results[0][0].transcript.toLowerCase();
+    const rawTextWithDigits = cleanHindiNumbers(transcript);
+    const currentView = document.querySelector('.view[style*="display: block"]')?.id || 'homeView';
+    
+    statusDisp.innerHTML = `🎙 <span style="color:#2b6cb0;">Thinking: "${transcript}"</span>`;
+    isProcessing = true; 
+
+    try {
+        // --- A. HELP COMMAND ---
+        if (transcript.includes("help") || transcript.includes("madad")) {
+            triggerHelp(); 
+            return; // Exit
+        }
+
+        // --- B. NAVIGATION COMMAND (Fixed Logic) ---
+        if (transcript.includes("customer") || transcript.includes("directory") || transcript.includes("list")) {
+            speak("Opening directory.");
+            showView('customerListView');
+            statusDisp.innerHTML = `👥 <span style="color:#2b6cb0;">Switched to Directory</span>`;
+            
+            // Fast reset taaki directory khulne ke baad mic ready rahe
+            setTimeout(() => { isProcessing = false; resetStatus(); }, 1000);
+            return; // Exit
+        }
+
+        // --- C. HOME/DASHBOARD NAVIGATION ---
+        if (transcript.includes("home") || transcript.includes("dashboard") || transcript.includes("back")) {
+            speak("Going to home.");
+            showView('homeView');
+            setTimeout(() => { isProcessing = false; resetStatus(); }, 1000);
+            return;
+        }
+
+        // --- D. DATA PROCESSING (Udhaar/Paid/Register) ---
+        if (currentView === 'customerListView') {
+            await registerCustomerByVoice(transcript);
+        } else {
+            const res = await fetch('https://petrifiable-uncoaxable-yuri.ngrok-free.dev/process-voice', {
+                method: 'POST', 
+                headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': 'true' },
+                body: JSON.stringify({ text: rawTextWithDigits })
+            });
+
+            const data = await res.json();
+            if (data.customer_name && data.amount) {
+                await validateAndSave(data.customer_name, data.amount, data.type, rawTextWithDigits);
+            } else {
+                speak("Samajh nahi aaya, dobara boliye.");
+            }
+        }
+    } catch (e) { 
+        console.error(e);
+        statusDisp.innerHTML = `❌ <span style="color:red;">Error!</span>`; 
+    } finally {
+        resetStatus(); 
+    }
+};
+
+    async function viewCustomerHistory(id, name) {
+    document.getElementById('modalTitle').innerText = `History: ${name}`;
+    
+    const { data } = await supabaseClient
+        .from('transactions')
+        .select('*')
+        .eq('customer_id', id)
+        .order('created_at', {ascending: false});
+
+    // Calculate Personal Total
+    const personalTotal = (data || []).reduce((sum, t) => {
+        const amt = Number(t.amount) || 0;
+        return t.type === 'Paid' ? sum - amt : sum + amt;
+    }, 0);
+
+    const color = personalTotal > 0 ? "#c53030" : "#2f855a";
+
+    let html = `
+        <div style="background:${color}10; padding:15px; border-radius:10px; margin-bottom:15px; border:1px solid ${color}50;">
+            <h3 style="margin:0; color:${color};">Net Balance: ₹${personalTotal.toLocaleString('en-IN')}</h3>
+            <small style="color:#718096;">${personalTotal > 0 ? 'Pending Udhaar' : 'All Clear'}</small>
+        </div>
+        <table>
+            <thead><tr><th>Date</th><th>Type</th><th>Amt</th></tr></thead>
+            <tbody>
+                ${(data || []).map(t => `
+                    <tr>
+                        <td>${new Date(t.created_at).toLocaleDateString('en-GB')}</td>
+                        <td style="color:${t.type === 'Paid' ? 'green' : 'red'}; font-weight:600;">${t.type}</td>
+                        <td>₹${t.amount}</td>
+                    </tr>`).join('')}
+            </tbody>
+        </table>`;
+
+    document.getElementById('modalData').innerHTML = html;
+    document.getElementById('historyModal').style.display = "block";
+}
+
+   async function editCustomer(id, oldName) {
+    // 1. Fetch current phone to pre-fill
+    const { data: current } = await supabaseClient.from('customers').select('phone').eq('id', id).single();
+    const oldPhone = current?.phone || "";
+
+    // 2. Pre-filled prompts
+    const n = prompt("SYSTEM UPDATE: Modify Customer Name", oldName);
+    const p = prompt("SYSTEM UPDATE: Modify Phone Number", oldPhone);
+    
+    if (n !== null && p !== null) { // User ne cancel nahi kiya
+        const { error } = await supabaseClient.from('customers').update({ name: n, phone: p }).eq('id', id);
+        
+        // Transaction records mein bhi name update kar dete hain consistency ke liye
+        await supabaseClient.from('transactions').update({ customer_name: n }).eq('customer_id', id);
+        
+        if (!error) {
+            statusDisp.innerHTML = `📝 <span style="color:#2b6cb0;">SYSTEM: Account #${id} updated successfully.</span>`;
+            speak(`${n} details updated successfully.`); 
+            await loadCustomers(); await loadHistory();
+            resetStatus();
+        }
+    }
+}
+
+   async function loadHistory() {
+    const { data } = await supabaseClient.from('transactions').select('*').order('created_at', { ascending: false }).limit(10);
+    
+    document.getElementById('historyBody').innerHTML = (data || []).map(i => {
+        const isInvalid = !i.customer_id;
+        const rowStyle = isInvalid ? 'class="invalid-row"' : '';
+        
+        // --- DATE FORMATTING LOGIC ---
+        const dateObj = new Date(i.created_at);
+        // loadHistory ke andar formattedDate wali line ke paas ye change karlo
+        const formattedDate = dateObj.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) + ", " + dateObj.toLocaleDateString('en-GB');
+
+        return `<tr ${rowStyle}>
+            <td>${i.customer_name}</td>
+            <td>₹${i.amount}</td>
+            <td style="color:${isInvalid ? 'grey' : (i.type === 'Paid' ? 'green' : 'red')}; font-weight:bold;">${i.type}</td>
+            <td style="font-size:11px;">"${i.raw_text}"</td>
+            <td>${formattedDate}</td> <td><button onclick="delEntry(${i.id})" style="border:none; background:none; cursor:pointer;">❌</button></td>
+        </tr>`;
+    }).join('');
+}
+
+   async function toggleCustomerStatus(id, name, current) {
+    const next = (current === 'Inactive') ? 'Active' : 'Inactive';
+    
+    if (confirm(`CRITICAL SYSTEM ACTION:\n\nSet status for ${name} to ${next}?`)) {
+        const { error } = await supabaseClient.from('customers').update({ status: next }).eq('id', id);
+        if (!error) {
+            statusDisp.innerHTML = `⚙️ <span style="color:#2b6cb0;">SYSTEM: Status for ${name} set to ${next}.</span>`;
+            speak(`${name} status updated to ${next}.`); 
+            await loadCustomers(); await calculateTotal();
+            resetStatus();
+        }
+    }
+}
+
+
+    async function handleModalVoice() {
+    // Conflict Prevention: Pehle dashboard wala mic band karo
+    if (isMicOn) stopListening();
+
+    // 1. Professional System Instruction
+    speak("Multiple accounts found. Please say the ID number.");
+
+    // 2. 3 seconds delay: Taaki system ki apni awaz mic mein na record ho
+    setTimeout(() => {
+        const modalRec = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
+        modalRec.lang = 'en-IN'; 
+        
+        // Play Professional Beep Sound
+        playBeep(440);
+
+        // UI Feedback
+        statusDisp.innerHTML = `🎙 <span style="color:#2b6cb0; font-weight:bold;">LISTENING FOR ID (8s)...</span>`;
+        modalRec.start();
+
+        // 3. 8 Seconds Timeout (Relaxed window for user)
+        const modalTimer = setTimeout(() => { 
+            modalRec.stop(); 
+            if (statusDisp.innerText.includes("LISTENING")) resetStatus(); 
+        }, 8000);
+
+        modalRec.onresult = async (event) => {
+            clearTimeout(modalTimer);
+            const transcript = event.results[0][0].transcript;
+            
+            // Extract only digits from speech (Smart extraction)
+            const match = transcript.match(/\d+/); 
+            
+            if (match) {
+                const id = match[0];
+                // Button find karne ke liye dynamic selector
+                const btn = document.querySelector(`button[onclick*="executeSave(${id},"]`);
+                
+                if (btn) {
+                    statusDisp.innerHTML = `✅ <span style="color:#38a169;">MATCHED ID #${id}</span>`;
+                    btn.click(); // Automatic selection logic trigger
+                } else {
+                    speak("ID " + id + " is not in the list.");
+                    resetStatus();
+                }
+            } else {
+                statusDisp.innerHTML = `⚠️ <span style="color:#e53e3e;">Number not recognized</span>`;
+                resetStatus();
+            }
+        };
+
+        // Error handling
+        modalRec.onerror = () => {
+            clearTimeout(modalTimer);
+            resetStatus();
+        };
+
+    }, 3000); // 3-second buffer logic
+}
+    async function delEntry(id) { if(confirm("Delete?")) { await supabaseClient.from('transactions').delete().eq('id', id); await calculateTotal(); await loadHistory(); await loadCustomers(); } }
+    function filterCustomers() { const term = document.getElementById('customerSearch').value.toLowerCase(); loadCustomers(allCustomers.filter(c => c.name.toLowerCase().includes(term))); }
+function toggleManualEntry() { 
+    const el = document.getElementById('manualEntry');
+    // Agar display 'flex' hai toh hide karo, warna 'flex' dikhao (chahe wo empty ho ya none)
+    if (el.style.display === 'flex') {
+        el.style.display = 'none';
+    } else {
+        el.style.display = 'flex';
+    }
+}
+    async function saveManual() { const n = document.getElementById('manualName').value, a = document.getElementById('manualAmount').value, t = document.getElementById('manualType').value; if (n && a) { await validateAndSave(n, a, t, "Manual Entry"); document.getElementById('manualName').value = ''; document.getElementById('manualAmount').value = ''; toggleManualEntry(); } }
+    function closeModal() { document.getElementById('historyModal').style.display = "none"; }
+    function speak(t) { const u = new SpeechSynthesisUtterance(t); u.lang = 'hi-IN'; window.speechSynthesis.speak(u); }
+    function resetStatus() {
+    isProcessing = false; // Clear flag immediately to accept new input
+    setTimeout(() => {
+        isMicOn = false;
+        const isOnline = navigator.onLine;
+        const dotColor = isOnline ? "#48bb78" : "#f56565";
+        const statusMsg = isOnline ? "Ready..." : "Offline";
+        
+        statusDisp.innerHTML = `
+            <span id="onlineDot" style="height: 10px; width: 10px; background-color: ${dotColor}; border-radius: 50%; display: inline-block; box-shadow: 0 0 8px ${dotColor};"></span>
+            <span id="statusText" style="color: #4a5568; margin-left: 8px;">${statusMsg}</span>
+        `;
+        
+        const btn = document.getElementById('recordBtn');
+        if (btn) {
+            btn.classList.remove('recording');
+            btn.innerText = "🎙 Tap to Speak";
+        }
+    }, 1000); 
+}
+
+    function updateOnlineStatus() {
+    const statusDisp = document.getElementById('status'); // Pura container pakdo
+    if (!statusDisp) return;
+
+    const isOnline = navigator.onLine;
+    const dotColor = isOnline ? "#48bb78" : "#f56565";
+    const statusMsg = isOnline ? "Ready..." : "Offline (Check Network)";
+
+    // Pura HTML rewrite karo taaki elements hamesha fresh rahein
+    statusDisp.innerHTML = `
+        <span id="onlineDot" style="height: 10px; width: 10px; background-color: ${dotColor}; border-radius: 50%; display: inline-block; transition: 0.3s; box-shadow: 0 0 8px ${dotColor};"></span>
+        <span id="statusText" style="color: #4a5568; margin-left: 8px; font-weight: 600;">${statusMsg}</span>
+    `;
+
+    if (isOnline) {
+        console.log("🟢 System Online");
+    } else {
+        console.error("🔴 System Offline");
+        speak("Internet chala gaya hai.");
+        // Offline hone par mic ko forcefully rok do
+        if (isMicOn) stopListening();
+    }
+}
+
+    // Browser events to detect net changes
+    window.addEventListener('online', updateOnlineStatus);
+    window.addEventListener('offline', updateOnlineStatus);
+
+    // Pehli baar load hote hi check karein
+    window.addEventListener('load', updateOnlineStatus);
+
+
+    function playBeep(freq) {
+        try {
+            const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = audioCtx.createOscillator();
+            osc.connect(audioCtx.destination);
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.1);
+        } catch(e) { console.log("Audio focus required"); }
+    }
+
+    // Do names kitne milte-julte hain (0 to 1 scale)
+function calculateSimilarity(s1, s2) {
+    let longer = s1.toLowerCase(), shorter = s2.toLowerCase();
+    if (s1.length < s2.length) { [longer, shorter] = [shorter, longer]; }
+    
+    let longerLength = longer.length;
+    if (longerLength === 0) return 1.0;
+
+    // 1. Define the distance function first (Fixing ReferenceError)
+    const getEditDistance = (a, b) => {
+        const matrix = [];
+        for (let i = 0; i <= b.length; i++) matrix[i] = [i];
+        for (let j = 0; j <= a.length; j++) matrix[0][j] = j;
+        
+        for (let i = 1; i <= b.length; i++) {
+            for (let j = 1; j <= a.length; j++) {
+                if (b.charAt(i - 1) === a.charAt(j - 1)) {
+                    matrix[i][j] = matrix[i - 1][j - 1];
+                } else {
+                    matrix[i][j] = Math.min(
+                        matrix[i - 1][j - 1] + 1, 
+                        matrix[i][j - 1] + 1,     
+                        matrix[i - 1][j] + 1      
+                    );
+                }
+            }
+        }
+        return matrix[b.length][a.length];
+    };
+
+    // 2. Calculate initial score
+    const distance = getEditDistance(longer, shorter);
+    let score = (longerLength - distance) / parseFloat(longerLength);
+    
+    // 3. Apply your Length Penalty (Important for "Ali" vs "Alisha")
+    const lengthDiff = Math.abs(s1.length - s2.length);
+    if (lengthDiff > 3) {
+        score -= 0.1; 
+    }
+    
+    // Score ko 0 se niche nahi jaane dena (Safety check)
+    return Math.max(0, score);
+}
+</script>
+</body>
+</html>
