@@ -1,5 +1,7 @@
 # AI Khata Book
 
+**Live Demo:** [https://ai-khata-book.onrender.com](https://ai-khata-book.onrender.com)
+
 A smart, AI-powered digital ledger (Khata) that uses voice recognition to automatically log transactions.
 
 ## Features
